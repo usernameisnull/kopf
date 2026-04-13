@@ -66,15 +66,21 @@ class APIError(Exception):
             payload: Optional[RawStatus],
             *,
             status: int,
+            headers: Optional[collections.abc.Mapping[str, str]] = None,
     ) -> None:
         message = payload.get('message') if payload else None
         super().__init__(message, payload)
         self._status = status
+        self._headers = dict(headers) if headers else {}
         self._payload = payload
 
     @property
     def status(self) -> int:
         return self._status
+
+    @property
+    def headers(self) -> collections.abc.Mapping[str, str]:
+        return self._headers
 
     @property
     def code(self) -> Optional[int]:
@@ -113,6 +119,10 @@ class APIConflictError(APIClientError):
     pass
 
 
+class APITooManyRequestsError(APIClientError):
+    pass
+
+
 async def check_response(
         response: aiohttp.ClientResponse,
 ) -> None:
@@ -137,6 +147,7 @@ async def check_response(
             APIForbiddenError if response.status == 403 else
             APINotFoundError if response.status == 404 else
             APIConflictError if response.status == 409 else
+            APITooManyRequestsError if response.status == 429 else
             APIClientError if 400 <= response.status < 500 else
             APIServerError if 500 <= response.status < 600 else
             APIError
@@ -147,4 +158,4 @@ async def check_response(
         try:
             response.raise_for_status()
         except aiohttp.ClientResponseError as e:
-            raise cls(payload, status=response.status) from e
+            raise cls(payload, status=response.status, headers=dict(response.headers)) from e
